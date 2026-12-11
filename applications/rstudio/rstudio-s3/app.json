@@ -77,6 +77,15 @@
                     "notes": {
                         "isHidden": true
                     }
+                },
+                {
+                    "name": "TACC Reservation",
+                    "description": "Set the reservation name for the job.",
+                    "inputMode": "INCLUDE_ON_DEMAND",
+                    "arg": null,
+                    "notes": {
+                        "isHidden": true
+                    }
                 }
             ],
             "envVariables": [],
@@ -114,6 +123,7 @@
         "hideNodeCountAndCoresPerNode": false,
         "isInteractive": true,
         "icon": "rstudio",
-        "category": "Data Processing"
+        "category": "Data Processing",
+        "showReservation": true
     }
 }
