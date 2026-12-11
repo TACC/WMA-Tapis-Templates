@@ -49,6 +49,15 @@
                     "notes": {
                         "isHidden": true
                     }
+                },
+                {
+                    "name": "TACC Reservation",
+                    "description": "Set the reservation name for the job.",
+                    "inputMode": "INCLUDE_ON_DEMAND",
+                    "arg": null,
+                    "notes": {
+                        "isHidden": true
+                    }
                 }
             ],
             "envVariables": [
@@ -101,6 +110,7 @@
         "hideNodeCountAndCoresPerNode": true,
         "icon": "QGIS",
         "category": "Data Processing",
+        "showReservation": true,
         "isInteractive": true
     }
 }
