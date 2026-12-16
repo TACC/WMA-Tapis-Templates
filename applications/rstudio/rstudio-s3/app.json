@@ -23,9 +23,10 @@
         "execSystemInputDir": "${JobWorkingDir}/input",
         "execSystemOutputDir": "${JobWorkingDir}/output",
         "execSystemLogicalQueue": "skx-dev",
-        "archiveSystemId": "stampede3",
-        "archiveSystemDir": "HOST_EVAL($WORK)/tapis-jobs-archive/${JobCreateDate}/${JobName}-${JobUUID}",
-        "archiveOnAppError": true,
+        "archiveSystemId": null,
+        "archiveSystemDir": null,
+        "archiveOnAppError": false,
+        "archiveMode": "NEVER",
         "isMpi": false,
         "mpiCmd": null,
         "cmdPrefix": "source tapisjob.env; source input/rstudio/wrapper.sh;",
@@ -76,13 +77,22 @@
                     "notes": {
                         "isHidden": true
                     }
+                },
+                {
+                    "name": "TACC Reservation",
+                    "description": "Set the reservation name for the job.",
+                    "inputMode": "INCLUDE_ON_DEMAND",
+                    "arg": null,
+                    "notes": {
+                        "isHidden": true
+                    }
                 }
             ],
             "envVariables": [],
             "archiveFilter": {
                 "includes": [],
                 "excludes": [],
-                "includeLaunchFiles": true
+                "includeLaunchFiles": false
             }
         },
         "fileInputs": [
@@ -113,6 +123,7 @@
         "hideNodeCountAndCoresPerNode": false,
         "isInteractive": true,
         "icon": "rstudio",
-        "category": "Data Processing"
+        "category": "Data Processing",
+        "showReservation": true
     }
 }
