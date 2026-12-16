@@ -33,17 +33,26 @@ fi
 
 # CSV/TSV header manifest for the portal (app 0.0.4+), which turns it into each file's Croissant
 # recordSet columns: one `<base64 path> <base64 header row>` line per .csv/.tsv file, paths as in the
-# SHA-256 manifest. Only each file's first line (up to 64 KiB) is read. Base64 keeps any filename or
-# header text on one line. Tracing is off for the loop, which would otherwise log every file; the
-# manifest is written to a .tmp file and renamed into place, like the SHA-256 manifest.
+# SHA-256 manifest. Base64 keeps any filename or header text on one line. Tracing is off for the
+# loop, which would otherwise log every file; the manifest is written to a .tmp file and renamed into
+# place, like the SHA-256 manifest.
+# Only each file's first line is read, up to maxHeaderBytes, so a huge file with no newline (e.g. raw
+# data named .csv) isn't read whole into memory. A longer header gets an empty entry, which the portal
+# skips (no recordSet for that file), rather than a cut-off one naming a column the file doesn't have.
 columnsManifest=archive/${projectId}/manifest-columns.txt
+maxHeaderBytes=65536
 { set +x; } 2>/dev/null
 if ( set -o pipefail
      find ${projectId} -type f \( -iname '*.csv' -o -iname '*.tsv' \) -print0 \
          | LC_ALL=C sort -z \
          | while IFS= read -r -d '' csvFile; do
-               printf '%s %s\n' "$(printf '%s' "${csvFile}" | base64 -w0)" \
-                   "$(head -n 1 -- "${csvFile}" | head -c 65536 | tr -d '\r\n' | base64 -w0)"
+               # Two bytes past the limit leaves room for a CR/LF, so over-long headers show up as longer.
+               header=$(head -n 1 -- "${csvFile}" | head -c $((maxHeaderBytes + 2)) | tr -d '\r\n' | base64 -w0)
+               if [ "$(printf '%s' "${header}" | base64 -d | wc -c)" -gt "${maxHeaderBytes}" ]; then
+                   echo "Header of ${csvFile} is over ${maxHeaderBytes} bytes; recording no columns for it." >&2
+                   header=""
+               fi
+               printf '%s %s\n' "$(printf '%s' "${csvFile}" | base64 -w0)" "${header}"
            done > ${columnsManifest}.tmp ); then
     mv ${columnsManifest}.tmp ${columnsManifest}
     chmod 755 ${columnsManifest}
