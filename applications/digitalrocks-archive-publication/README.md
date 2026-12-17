@@ -25,7 +25,7 @@ From `tapisjobapp.sh`:
 - ranchArchiveRootDir: Optional Ranch archive root. Used to build ${ranchArchiveRootDir}/archive/${projectId} when ranchDestinationDir is omitted.
 - corralSystemId: Optional Tapis storage system ID for the Corral source. Defaults to cloud.data.
 - tapisBaseUrl: Optional Tapis API base URL. Defaults to https://portals.tapis.io.
-- checksumOnly: Optional, defaults to `false`. When `true`, only `manifest-sha256.txt` and `manifest-columns.txt` are written (no SHA-512 manifest, no ZIP, no Ranch transfer), reading each file once. Use it to backfill the SHA-256 manifest for publications archived by v0.0.2 or earlier; the portal's `compute_publication_checksums` management command submits these jobs.
+- checksumOnly: Optional, defaults to `false`. When `true`, only `manifest-sha256.txt` and `manifest-columns.txt` are written (no SHA-512 manifest, no ZIP, no Ranch transfer), hashing each file once and reading only the first line of each CSV/TSV file. Use it to backfill both manifests for publications archived before they were written (SHA-256 by v0.0.2 or earlier, CSV/TSV headers by v0.0.3 or earlier); the portal's `compute_publication_checksums` management command submits these jobs.
 - hashArchive: Optional, defaults to `false`. With `checksumOnly=true`, also writes `${projectId}_archive.zip.sha256` for the publication's existing ZIP, reading it once more. A full run always hashes the ZIP it builds. The portal's `compute_publication_checksums` command sets it.
 - checksumParallelism: Optional (not an app parameter; script default 16). Number of files hashed concurrently for the SHA-256 manifest.
 

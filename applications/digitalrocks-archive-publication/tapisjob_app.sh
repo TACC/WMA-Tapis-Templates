@@ -78,8 +78,9 @@ hash_archive() {
 }
 
 # Backfill mode: existing publications already have their SHA-512 manifest, ZIP (DRP-1149's is
-# 89 GB) and Ranch copy, so only the SHA-256 manifest is generated -- one read of the data. With
-# hashArchive=true the existing ZIP is hashed too, which reads it once more.
+# 89 GB) and Ranch copy, so only the SHA-256 and CSV/TSV header manifests (written above) are
+# generated -- one read of the data, plus each CSV/TSV file's first line. With hashArchive=true the
+# existing ZIP is hashed too, which reads it once more.
 if [ "${checksumOnly}" = "true" ]; then
     echo "checksumOnly=true: skipping SHA-512 manifest, ZIP archive and Ranch transfer."
     if [ "${hashArchive}" = "true" ] && [ -f archive/${projectId}/${zipFile} ]; then
