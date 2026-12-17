@@ -12,7 +12,7 @@ repeat() { head -c "$2" /dev/zero | tr '\0' "$1"; }
 
 projectId=DRP-TEST
 mkdir -p "${workDir}/${projectId}/sub"
-cd "${workDir}/${projectId}"
+cd "${workDir}/${projectId}" || exit 1
 printf 'porosity,"sample, id",depth\r\n1,a,2\r\n' > crlf.csv
 printf 'a\tb\tc\n1\t2\t3\n' > sub/table.tsv
 printf 'x,y' > no-newline.csv
@@ -54,4 +54,8 @@ expect no-newline-huge.csv ''
 lines=$(wc -l < "${manifest}")
 [ "${lines}" -eq 7 ] || fail "expected 7 manifest lines, got ${lines}"
 
-[ "${failures}" -eq 0 ] && echo "All checks passed." || { echo "${failures} check(s) failed."; exit 1; }
+if [ "${failures}" -ne 0 ]; then
+    echo "${failures} check(s) failed."
+    exit 1
+fi
+echo "All checks passed."
