@@ -67,7 +67,7 @@
         {
           "key": "checksumOnly",
           "value": "false",
-          "description": "When \"true\", write the SHA-256 and CSV/TSV header manifests only and skip the SHA-512 manifest, ZIP archive and Ranch transfer. Hashes every file once and reads only the first line of each CSV/TSV file. Used to backfill both manifests for existing publications without re-archiving them.",
+          "description": "\"true\": write only the SHA-256 and CSV/TSV header manifests (no SHA-512 manifest, ZIP or Ranch transfer).",
           "inputMode": "INCLUDE_BY_DEFAULT",
           "notes": {
             "label": "checksumOnly"
