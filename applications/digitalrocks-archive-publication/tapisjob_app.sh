@@ -2,6 +2,19 @@
 
 set -x
 
+# Steps that failed. Every step still runs; the job exits 1 at the end if any failed, so Tapis
+# reports FAILED. Outputs are written only by steps that succeeded, so the portal reads them whatever
+# the job's status.
+failedSteps=0
+
+finish() {
+    if [ ${failedSteps} -gt 0 ]; then
+        echo "ERROR: ${failedSteps} step(s) failed; see the ERROR lines above. Outputs of the steps that succeeded were written."
+        exit 1
+    fi
+    exit 0
+}
+
 pushd ${publishedRootDir}
 
 # Ensure that the published files are world-readable
@@ -18,8 +31,10 @@ mkdir -p archive/${projectId}
 #  - -r: with no files, xargs would otherwise still run sha256sum once and hash its empty stdin,
 #    adding a bogus "<hash>  -" line.
 #  - pipefail + a .tmp file: if any file fails to hash, no manifest is written at all, so the
-#    portal never reads a partial one; it just leaves the publication's files unhashed.
+#    portal never reads a partial one; it just leaves the publication's files unhashed. A manifest
+#    from an earlier run is removed first, so a failed re-run can't leave it looking current.
 sha256Manifest=archive/${projectId}/manifest-sha256.txt
+rm -f ${sha256Manifest}
 if ( set -o pipefail
      find ${projectId} -type f -print0 \
          | xargs -0 -r -n 1 -P "${checksumParallelism:-16}" sha256sum \
@@ -29,18 +44,20 @@ if ( set -o pipefail
 else
     echo "ERROR: sha256sum failed for one or more files in ${projectId}; ${sha256Manifest} not written."
     rm -f ${sha256Manifest}.tmp
+    failedSteps=$((failedSteps + 1))
 fi
 
 # CSV/TSV header manifest for the portal (app 0.0.4+), which turns it into each file's Croissant
 # recordSet columns: one `<base64 path> <base64 header row>` line per .csv/.tsv file, paths as in the
 # SHA-256 manifest. Base64 keeps any filename or header text on one line. Tracing is off for the
 # loop, which would otherwise log every file; the manifest is written to a .tmp file and renamed into
-# place, like the SHA-256 manifest.
+# place, and one from an earlier run is removed first, like the SHA-256 manifest.
 # Only each file's first line is read, up to maxHeaderBytes, so a huge file with no newline (e.g. raw
 # data named .csv) isn't read whole into memory. A longer header gets an empty entry, which the portal
 # skips (no recordSet for that file), rather than a cut-off one naming a column the file doesn't have.
 columnsManifest=archive/${projectId}/manifest-columns.txt
 maxHeaderBytes=65536
+rm -f ${columnsManifest}
 { set +x; } 2>/dev/null
 if ( set -o pipefail
      find ${projectId} -type f \( -iname '*.csv' -o -iname '*.tsv' \) -print0 \
@@ -59,6 +76,7 @@ if ( set -o pipefail
 else
     echo "ERROR: reading CSV/TSV headers in ${projectId} failed; ${columnsManifest} not written."
     rm -f ${columnsManifest}.tmp
+    failedSteps=$((failedSteps + 1))
 fi
 set -x
 
@@ -74,6 +92,7 @@ hash_archive() {
     else
         echo "ERROR: sha256sum failed for ${zipFile}; ${zipFile}.sha256 not written."
         rm -f ${zipFile}.sha256.tmp
+        failedSteps=$((failedSteps + 1))
     fi
 }
 
@@ -85,11 +104,13 @@ if [ "${checksumOnly}" = "true" ]; then
     echo "checksumOnly=true: skipping SHA-512 manifest, ZIP archive and Ranch transfer."
     if [ "${hashArchive}" = "true" ] && [ -f archive/${projectId}/${zipFile} ]; then
         pushd archive/${projectId}
+        # Removed first, so a failed re-hash can't leave the old one looking current.
+        rm -f ${zipFile}.sha256
         hash_archive
         popd
     fi
     popd
-    exit 0
+    finish
 fi
 
 find ${projectId} -type f -print0 | xargs -0 sha512sum > archive/${projectId}/manifest-sha512.txt
@@ -121,6 +142,7 @@ if [ ${zipStatus} -eq 0 ]; then
     hash_archive
 else
     echo "ERROR: building ${zipFile} failed (zip exit ${zipStatus}); ${zipFile}.sha256 not written."
+    failedSteps=$((failedSteps + 1))
 fi
 
 popd
@@ -150,7 +172,7 @@ fi
 
 if [ -n "${tapisTransferToken}" ] && [ -n "${ranchSystemId}" ] && [ -n "${ranchDestinationDir}" ]; then
     echo "Submitting Tapis transfer for ${projectId} archive to Ranch"
-    curl --fail --show-error --silent \
+    if ! curl --fail --show-error --silent \
         -X POST "${tapisBaseUrl}/v3/files/transfers" \
         -H "X-Tapis-Token: ${tapisTransferToken}" \
         -H "Content-Type: application/json" \
@@ -162,7 +184,10 @@ if [ -n "${tapisTransferToken}" ] && [ -n "${ranchSystemId}" ] && [ -n "${ranchD
                     \"destinationURI\": \"tapis://${ranchSystemId}${ranchDestinationDir}\"
                 }
             ]
-        }"
+        }"; then
+        echo "ERROR: submitting the Ranch transfer for ${projectId} failed."
+        failedSteps=$((failedSteps + 1))
+    fi
 else
     echo "Skipping Ranch transfer; TAPIS_ACCESS_TOKEN from ${tapisEnvFile}, ranchSystemId, and ranchDestinationDir or ranchArchiveRootDir are required."
 fi
@@ -172,3 +197,5 @@ if [ "${xtrace_was_enabled}" -eq 1 ]; then
 fi
 
 popd
+
+finish

@@ -24,9 +24,15 @@ head -c 1048576 /dev/zero | tr '\0' 'b' > no-newline-huge.csv
 env -i PATH="${PATH}" HOME="${workDir}" TAPIS_ENV_FILE="${workDir}/none" \
     publishedRootDir="${workDir}" projectId="${projectId}" ranchSystemId= ranchArchiveRootDir=/ \
     checksumOnly=true hashArchive=false bash "${appScript}" > "${workDir}/job.log" 2>&1
+jobStatus=$?
 
 manifest="${workDir}/archive/${projectId}/manifest-columns.txt"
 failures=0
+
+# Every step succeeds here, so the job must report success.
+if [ "${jobStatus}" -ne 0 ]; then
+    echo "FAIL: job exited ${jobStatus}, expected 0"; failures=$((failures + 1))
+fi
 
 # Prints the decoded header recorded for `path` (relative to the project).
 header_of() {
