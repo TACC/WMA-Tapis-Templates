@@ -48,6 +48,17 @@ Both manifests use `sha*sum` format: `<hex digest>  ${projectId}/<path>`, one li
 
 Every step runs even if an earlier one fails. The script then exits 1 if any step failed (SHA-256 manifest, CSV/TSV header manifest, building or hashing the ZIP, or submitting the Ranch transfer), so Tapis reports the job `FAILED`; otherwise it exits 0 (`FINISHED`). A failed job has still written the outputs of the steps that succeeded, and the portal loads them whatever the status. Before re-running a full job (which rebuilds the ZIP and transfers it to Ranch again), check which outputs are missing in the job's `ERROR` lines: a `checksumOnly` run is enough to replace missing manifests. A skipped Ranch transfer (no token or destination) doesn't count as a failure.
 
+## Building and registering
+
+Each `tapisjob_app.sh` change needs a new bundle and app version:
+
+1. Bump `version` in `app.json` and `job.json`, and point `containerImage` at a new `v<N>/` folder. Never replace a registered version's bundle.
+2. Run `./test_columns_manifest.sh`, then `./build.sh` from committed code. It prints the bundle path, commit, sha256 and upload path.
+3. Upload the bundle to that path on `cloud.data` as `wma_prtl`.
+4. Register it as `wma_prtl` (the app's owner and job user): `python initialize_tenant.py -t PORTALS -a digitalrocks-archive-publication`.
+5. Submit `job.json` on pprd; expect `FINISHED` and no `ERROR` lines.
+6. Then set `_PORTAL_PUBLICATION_ARCHIVE_APP_VERSION` in Core-Portal-Deployments.
+
 ## Ranch transfer
 When `ranchSystemId` and a destination are provided, the script submits a Tapis transfer after the ZIP, its checksum and the checksum manifests are complete:
 
