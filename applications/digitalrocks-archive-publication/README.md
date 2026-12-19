@@ -1,20 +1,14 @@
 # About
-This app bundles a published project directory (`${projectId}`) into a single ZIP and places it under an `archive/` subfolder alongside the publication. It also creates a SHA-512 manifest for the published files and adds the manifest and JSON metadata file to the top level of that ZIP for distribution or long-term storage, plus a SHA-256 manifest the portal reads to publish per-file checksums (Croissant only accepts md5/sha256). This app is launched in 
-the backend when the curator clicks "Publish Dataset".
+This app bundles a published project directory (`${projectId}`) into a single ZIP under an `archive/` subfolder alongside the publication, with a SHA-512 manifest and the JSON metadata file at the ZIP's top level, for distribution or long-term storage. It also writes the SHA-256 and CSV/TSV header manifests the portal reads for the landing page's Croissant metadata. The portal launches it when the curator clicks "Publish Dataset".
 
 ## App details
-From `tapisjobapp.sh`:
-1. cd into `$(publishedRootDir)`
-2. Ensure the publication is readable (`chmod -R 755 ${projectId}`)
-3. Create archive location (`mkdir -p archive/${projectId}`)
-4. Create the SHA-256 manifest the portal reads for Croissant file checksums (`manifest-sha256.txt`): hashed in parallel, sorted by path, and only written if every file hashes successfully
-5. If `checksumOnly=true`, hash the existing ZIP when `hashArchive=true`, then stop here
-6. Create the SHA-512 checksum manifest (`find ${projectId} -type f -print0 | xargs -0 sha512sum > archive/${projectId}/manifest-sha512.txt`)
-7. Create/update the ZIP (`zip -r archive/${projectId}/${projectId}_archive.zip ${projectId}`)
-8. Add `manifest-sha512.txt` and `${projectId}_metadata.json` at the top level of the ZIP
-9. Set ZIP permissions to 755
-10. If every ZIP step succeeded, write the ZIP's SHA-256 (`${projectId}_archive.zip.sha256`)
-11. Submit a Tapis transfer to Ranch when transfer settings are provided
+From `tapisjob_app.sh`, in `${publishedRootDir}`:
+1. Make the publication readable (`chmod -R 755 ${projectId}`) and create `archive/${projectId}`
+2. Write `manifest-sha256.txt` and `manifest-columns.txt` (see Output)
+3. If `checksumOnly=true`, hash the existing ZIP when `hashArchive=true`, then stop
+4. Write `manifest-sha512.txt`, build the ZIP, and add the manifest and `${projectId}_metadata.json` to it
+5. If the ZIP built, write its SHA-256
+6. Submit a Tapis transfer to Ranch when transfer settings are provided
 
 ## Input
 - publishedRootDir: Root directory for publications. Archives will be saved in ${publishedRootDir}/archive
@@ -24,21 +18,32 @@ From `tapisjobapp.sh`:
 - ranchArchiveRootDir: Optional Ranch archive root. Used to build ${ranchArchiveRootDir}/archive/${projectId} when ranchDestinationDir is omitted.
 - corralSystemId: Optional Tapis storage system ID for the Corral source. Defaults to cloud.data.
 - tapisBaseUrl: Optional Tapis API base URL. Defaults to https://portals.tapis.io.
-- checksumOnly: Optional, defaults to `false`. When `true`, only `manifest-sha256.txt` is written (no SHA-512 manifest, no ZIP, no Ranch transfer), reading each file once. Use it to backfill the SHA-256 manifest for publications archived by v0.0.2 or earlier; the portal's `compute_publication_checksums` management command submits these jobs.
-- hashArchive: Optional, defaults to `false`. With `checksumOnly=true`, also writes `${projectId}_archive.zip.sha256` for the publication's existing ZIP, reading it once more. A full run always hashes the ZIP it builds. The portal's `compute_publication_checksums` command sets it.
-- checksumParallelism: Optional (not an app parameter; script default 16). Number of files hashed concurrently for the SHA-256 manifest.
+- checksumOnly: Optional, default `false`. `true` writes only the SHA-256 and CSV/TSV header manifests (no SHA-512 manifest, ZIP or Ranch transfer), to backfill them for existing publications. The portal's `compute_publication_checksums` command submits these jobs.
+- hashArchive: Optional, default `false`. With `checksumOnly=true`, also hashes the existing ZIP.
+- checksumParallelism: Optional (not an app parameter; default 16). Files hashed concurrently.
 
 ## Output
-ZIP file: ${publishedRootDir}/archive/${projectId}/${projectId}_archive.zip
-Manifest file: ${publishedRootDir}/archive/${projectId}/manifest-sha512.txt
-SHA-256 manifest: ${publishedRootDir}/archive/${projectId}/manifest-sha256.txt
-ZIP SHA-256: ${publishedRootDir}/archive/${projectId}/${projectId}_archive.zip.sha256
+In `${publishedRootDir}/archive/${projectId}/`:
+- `${projectId}_archive.zip`
+- `manifest-sha512.txt` and `manifest-sha256.txt`: `sha*sum` lines, `<hex digest>  ${projectId}/<path>`. GNU `sha*sum` escapes paths with a backslash or newline (line starts with `\`); the portal's parser handles that.
+- `manifest-columns.txt`: `<base64 of ${projectId}/<path>> <base64 of the first line>` per `.csv`/`.tsv` file (any case), sorted by path, CR/LF removed. The portal turns each header into a Croissant `recordSet`. The first line is always taken as the header, so files must start with a header row. A header over 64 KiB, or one that can't be read, is recorded empty and the file gets no `recordSet`.
+- `${projectId}_archive.zip.sha256`: one `sha256sum` line, written only if every ZIP step succeeded. The portal lists the ZIP with it as a download.
 
-Both manifests use `sha*sum` format: `<hex digest>  ${projectId}/<path>`, one line per file. The portal removes the leading `${projectId}/` to match each line to the file's path on its published Tapis system. GNU `sha*sum` starts a line with `\` and escapes the path when a filename contains a backslash or newline; the portal's parser handles that.
+Each manifest and the ZIP's SHA-256 are written through a temporary file, so they're never partial, and any copy from an earlier run is removed first. `manifest-sha256.txt` is written only if every file hashed.
 
-`manifest-sha256.txt` is written to a temporary file and renamed into place only if every file hashed, so if it exists it's complete. The portal reads it once the job ends, whatever the job's final status.
+## Job status
+Every step runs even if an earlier one fails, then the job exits 1 (`FAILED`) if any did: a manifest, building or hashing the ZIP, or submitting the Ranch transfer. A skipped Ranch transfer isn't a failure. The portal loads whatever outputs exist whatever the status, so check the job's `ERROR` lines before re-running a full job; a `checksumOnly` run replaces missing manifests.
 
-`${projectId}_archive.zip.sha256` is one `sha256sum` line for the finished ZIP: `<hex digest>  ${projectId}_archive.zip`. It's written the same way, and only when every step building the ZIP succeeded (a `zip -u` with nothing to update, exit 12, counts as success; a missing `manifest-sha512.txt` or metadata JSON counts as failure). A full run deletes any earlier one before rebuilding the ZIP. The portal stores it with the publication and lists the ZIP, with this checksum, as a download in the landing page's Croissant/schema.org `distribution`.
+## Building and registering
+
+Each `tapisjob_app.sh` change needs a new bundle and app version:
+
+1. Bump `version` in `app.json` and `job.json`, and point `containerImage` at a new `v<N>/` folder. Never replace a registered version's bundle.
+2. Run `./test_columns_manifest.sh`, then `./build.sh` from committed code. It prints the bundle path, commit, sha256 and upload path.
+3. Upload the bundle to that path on `cloud.data` as `wma_prtl`.
+4. Register it as `wma_prtl` (the app's owner and job user): `python initialize_tenant.py -t PORTALS -a digitalrocks-archive-publication`.
+5. Submit `job.json` on pprd; expect `FINISHED` and no `ERROR` lines.
+6. Then set `_PORTAL_PUBLICATION_ARCHIVE_APP_VERSION` in Core-Portal-Deployments.
 
 ## Ranch transfer
 When `ranchSystemId` and a destination are provided, the script submits a Tapis transfer after the ZIP, its checksum and the checksum manifests are complete:
